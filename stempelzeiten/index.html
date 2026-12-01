@@ -391,6 +391,21 @@ function monthStats(y, m) {
   return st;
 }
 
+// Tage für die Steuererklärung (nur erfasste Tage des Jahres)
+function steuerJahr(y) {
+  const st = { ho: 0, buero: 0, gemischt: 0, krank: 0, urlaub: 0, gleittag: 0 };
+  for (const k of daysOfYear(y)) {
+    if (!isPast(k)) continue;
+    const c = calcDay(k, false);
+    if (c.ho > 0 && c.buero === 0) st.ho++;
+    else if (c.buero > 0) { st.buero++; if (c.ho > 0) st.gemischt++; }
+    if (c.soll > 0 && c.abw === 'K') st.krank++;
+    if (c.soll > 0 && c.abw === 'GZ') st.gleittag++;
+    st.urlaub += c.urlaub;
+  }
+  return st;
+}
+
 // Kappung: Plus eines abgeschlossenen Monats wird um bis zu X Stunden gekürzt (kein Plus → nichts)
 function kappungFuer(diff) { const cap = (+S.settings.kappung || 0) * 60; return cap > 0 ? Math.min(Math.max(diff, 0), cap) : 0; }
 function monatAbgeschlossen(y, m) { return keyOf(new Date(y, m + 1, 0)) < todayKey(); }
@@ -890,6 +905,19 @@ function renderUebersicht() {
       </table>
       <div class="small muted" style="margin-top:6px">Quote = HO-Stunden ÷ gearbeitete Stunden (Urlaub, Krank, Feiertage zählen nicht). Freies Budget rechnet mit allen restlichen Arbeitstagen des Jahres.</div>
     </div>
+    ${(() => { const t = steuerJahr(y), pausch = Math.min(t.ho, 210); return `<div class="card">
+      <h2>Tage für die Steuer ${y}</h2>
+      <table>
+        <tr><td>Homeoffice-Tage</td><td><b>${t.ho}</b></td></tr>
+        <tr><td>Bürotage (Fahrten zur Arbeit)</td><td><b>${t.buero}</b></td></tr>
+        <tr><td class="muted">davon gemischt HO + Büro</td><td class="muted">${t.gemischt}</td></tr>
+        <tr><td>Krankheitstage</td><td><b>${t.krank}</b></td></tr>
+        <tr><td>Urlaubstage</td><td>${fmtNum(t.urlaub)}</td></tr>
+        ${t.gleittag ? `<tr><td>Gleittage</td><td>${t.gleittag}</td></tr>` : ''}
+        <tr><td>Homeoffice-Pauschale (6 € × ${pausch} Tage)</td><td style="white-space:nowrap">${(pausch * 6).toLocaleString('de-DE')} €</td></tr>
+      </table>
+      <div class="small muted" style="margin-top:6px">Zählregel: Ein Homeoffice-Tag ist ein Tag ganz ohne Bürozeit. Jeder Tag mit Bürozeit zählt als Bürotag, auch wenn du nur einen Teil im Büro warst. Für diese Tage gibt es die Entfernungspauschale, die Homeoffice-Pauschale entfällt. Die Pauschale ist auf 210 Tage (1.260 €) begrenzt. Krankheitstage zählen nur an Arbeitstagen. Gezählt werden nur erfasste Tage bis heute.</div>
+    </div>`; })()}
     <div class="card">
       <h2>Urlaub</h2>
       <table>
@@ -996,7 +1024,7 @@ function renderEinstellungen() {
       <h2>App installieren</h2>
       <button class="btn primary" id="installBtn">Zum Startbildschirm hinzufügen</button>
     </div>
-    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 6</div>`;
+    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 7</div>`;
   if (deferredPrompt) document.getElementById('installCard').classList.remove('hidden');
 }
 app.addEventListener('change', e => {

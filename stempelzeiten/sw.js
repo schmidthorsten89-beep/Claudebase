@@ -1,6 +1,7 @@
 // Service Worker für die Stempelzeiten-App: macht sie installierbar und offline nutzbar.
 // Bei Änderungen an den Dateien die Versionsnummer erhöhen, damit alte Caches entfernt werden.
-const CACHE = 'stempelzeiten-v8';
+const CACHE = 'stempelzeiten-v9';
+const NETZ_TIMEOUT = 3000;   // ms bis zum Rückgriff auf den Cache
 const ASSETS = [
   './',
   './index.html',
@@ -33,18 +34,29 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    // Seite: Netz zuerst (immer aktuell), offline aus dem Cache.
-    event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then(cache => cache.put('./index.html', copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
+    // Seite: Netz zuerst (immer aktuell). Antwortet das Netz nicht innerhalb von
+    // NETZ_TIMEOUT ms (schlechtes oder kein Netz), kommt die Seite aus dem Cache.
+    // Eine spätere Netzantwort aktualisiert den Cache trotzdem für den nächsten Start.
+    const netz = fetch(req).then(res => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then(cache => cache.put('./index.html', copy));
+      }
+      return res;
+    });
+    event.waitUntil(netz.catch(() => {}));
+    event.respondWith(new Promise(resolve => {
+      let fertig = false;
+      const ausCache = () => caches.match('./index.html').then(hit => {
+        if (fertig) return;
+        if (hit) { fertig = true; resolve(hit); }
+      });
+      const timer = setTimeout(ausCache, NETZ_TIMEOUT);
+      netz.then(res => { clearTimeout(timer); if (!fertig) { fertig = true; resolve(res); } })
+        .catch(() => { clearTimeout(timer); caches.match('./index.html').then(hit => {
+          if (!fertig) { fertig = true; resolve(hit || Response.error()); }
+        }); });
+    }));
     return;
   }
 

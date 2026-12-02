@@ -1034,7 +1034,7 @@ function renderEinstellungen() {
       <h2>App installieren</h2>
       <button class="btn primary" id="installBtn">Zum Startbildschirm hinzufügen</button>
     </div>
-    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 8</div>`;
+    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 9</div>`;
   if (deferredPrompt) document.getElementById('installCard').classList.remove('hidden');
 }
 app.addEventListener('change', e => {
@@ -1199,7 +1199,7 @@ async function syncNow() {
     sent[key] = changes[key].u;
   }
   try {
-    const res = await fetch(SY.url, { method: 'POST', body: JSON.stringify({ token: SY.token, changes, rows }) });
+    const res = await fetch(SY.url, { method: 'POST', body: JSON.stringify({ token: SY.token, changes, rows }), signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Fehler');
     // Gesendete Einträge sind erledigt, sofern sie sich inzwischen nicht wieder geändert haben
@@ -1211,7 +1211,7 @@ async function syncNow() {
     SY.last = Date.now(); SY.error = '';
   } catch (e) {
     SY.error = e && e.message ? e.message : 'Verbindung fehlgeschlagen';
-    if (/fetch|network|Load failed/i.test(SY.error)) SY.error = 'Google Sheets nicht erreichbar';
+    if (/fetch|network|Load failed|abort|timeout/i.test(SY.error)) SY.error = 'Google Sheets nicht erreichbar';
   }
   saveSync(); syncBusy = false;
   if (syncAgain) { syncAgain = false; setTimeout(syncNow, 300); }

@@ -1,6 +1,6 @@
 // Service Worker für die Stempelzeiten-App: macht sie installierbar und offline nutzbar.
 // Bei Änderungen an den Dateien die Versionsnummer erhöhen, damit alte Caches entfernt werden.
-const CACHE = 'stempelzeiten-v9';
+const CACHE = 'stempelzeiten-v10';
 const NETZ_TIMEOUT = 3000;   // ms bis zum Rückgriff auf den Cache
 const ASSETS = [
   './',

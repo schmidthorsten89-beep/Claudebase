@@ -205,7 +205,8 @@ function defaultSettings() {
     pausen: [{ ab: 240, min: 12 }, { ab: 360, min: 42 }],
     rundung: 5,                   // Kommen auf volle 5 Min. aufrunden, Gehen abrunden (0 = aus)
     kappung: 5,                   // am Monatsende werden bis zu 5 Überstunden gestrichen (0 = aus)
-    hoechststand: 50,             // mehr Gleitzeit wird am Monatsende ausgezahlt (0 = keine Grenze)
+    hoechststand: 50,
+    anzeige: 'dezimal',           // Stunden als 'dezimal' (8,55) oder 'hhmm' (8:33)             // mehr Gleitzeit wird am Monatsende ausgezahlt (0 = keine Grenze)
     hoZiel: 40,
     urlaubAnspruch: 30,
     urlaubUebertrag: {},          // { '2026': 6 } – manuell; sonst automatisch aus Vorjahresrest
@@ -252,9 +253,12 @@ function toMin(t) { if (!t) return null; const [h, m] = t.split(':').map(Number)
 function toHHMM(min) { min = Math.round(min); return pad(Math.floor(min / 60)) + ':' + pad(min % 60); }
 function nowHHMM() { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
 function nowMin() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+// Dauer anzeigen: je nach Einstellung als 8:33 oder dezimal wie in SAP (8,55)
 function fmtDur(min, signed) {
   const neg = min < 0; min = Math.round(Math.abs(min));
-  const s = Math.floor(min / 60) + ':' + pad(min % 60);
+  const s = S.settings.anzeige === 'dezimal'
+    ? (min / 60).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : Math.floor(min / 60) + ':' + pad(min % 60);
   return signed ? (neg ? '−' : '+') + s : (neg ? '−' : '') + s;
 }
 function fmtH(min, digits = 1) { return (min / 60).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }); }
@@ -963,6 +967,14 @@ function renderEinstellungen() {
   app.innerHTML = `
     <h1>Einstellungen</h1>
     <div class="card">
+      <h2>Anzeige der Stunden</h2>
+      <div class="chips">
+        <button class="chip ${st.anzeige === 'dezimal' ? 'on' : ''}" data-anzeige="dezimal">Dezimal (8,55 h)</button>
+        <button class="chip ${st.anzeige !== 'dezimal' ? 'on' : ''}" data-anzeige="hhmm">Stunden:Minuten (8:33 h)</button>
+      </div>
+      <div class="small muted" style="margin-top:8px">Dezimal wie in SAP. Uhrzeiten wie 07:00 bleiben immer gleich.</div>
+    </div>
+    <div class="card">
       <h2>Normalzeiten</h2>
       ${[1, 2, 3, 4, 5, 6, 0].map(wd => {
         const n = st.normal[wd];
@@ -1034,7 +1046,7 @@ function renderEinstellungen() {
       <h2>App installieren</h2>
       <button class="btn primary" id="installBtn">Zum Startbildschirm hinzufügen</button>
     </div>
-    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 9</div>`;
+    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 10</div>`;
   if (deferredPrompt) document.getElementById('installCard').classList.remove('hidden');
 }
 app.addEventListener('change', e => {
@@ -1060,6 +1072,8 @@ app.addEventListener('change', e => {
 });
 app.addEventListener('click', e => {
   if (tab !== 'einstellungen') return;
+  const an = e.target.closest('[data-anzeige]');
+  if (an) { S.settings.anzeige = an.dataset.anzeige; saveSettings(); renderEinstellungen(); toast('Anzeige umgestellt'); return; }
   const b = e.target.closest('[data-io]');
   if (e.target.id === 'installBtn' && deferredPrompt) { deferredPrompt.prompt(); deferredPrompt = null; return; }
   if (!b) return;

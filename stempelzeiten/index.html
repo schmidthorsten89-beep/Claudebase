@@ -160,6 +160,17 @@
   .toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
   .toast.show { opacity: 1; }
   .hidden { display: none !important; }
+  .qp-open { width: 100%; margin-bottom: 10px; text-align: left; }
+  .qp-row { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .qp-row b { font-size: 15px; }
+  .qp-row .seg { width: 100%; } .qp-row .seg button { flex: 1; padding: 8px 4px; border-left: 1px solid var(--line); }
+  .qp-row .seg button:first-child { border-left: 0; }
+  .seg button.on.mix { background: linear-gradient(135deg, var(--buero) 50%, var(--ho) 50%); color: #fff; }
+  .seg button.on.keep { background: var(--frei-soft); color: var(--ink); }
+  .seg button.on.del { background: var(--frei); color: #fff; }
+  .qp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .qp-check { display: flex; gap: 10px; align-items: center; font-size: 15px; padding: 6px 0; }
+  .qp-check input { min-height: 0; width: 20px; height: 20px; }
 </style>
 </head>
 <body>
@@ -698,6 +709,7 @@ function renderKalender() {
       <b>${MONTHS[calMonth]} ${calYear}</b>
       <button class="iconbtn" data-nav="1" aria-label="Nächster Monat">›</button>
     </div>
+    <button class="btn qp-open" data-qp-open="1">⚡ Schnellplaner <span class="small muted">· Wochenmuster für mehrere Monate</span></button>
     <div class="brushes">${BRUSHES.map(b => `<button class="brush ${brush === b.id ? 'on' : ''}" data-brush="${b.id}"><span class="dot" style="background:${b.color}"></span>${b.label}</button>`).join('')}</div>
     <div class="small muted" style="margin-bottom:8px">${brush === 'open' ? 'Tippe einen Tag an, um Zeiten zu erfassen oder zu ändern.' :
       brush === 'clear' ? 'Tippe Tage an, um Planung und Abwesenheit zu entfernen.' :
@@ -726,6 +738,7 @@ app.addEventListener('click', e => {
   const br = e.target.closest('[data-brush]');
   if (br) { brush = br.dataset.brush; renderKalender(); return; }
   if (e.target.closest('[data-csv]')) { exportCSV(calYear, calMonth); return; }
+  if (e.target.closest('[data-qp-open]')) { openQuickPlan(); return; }
   const day = e.target.closest('[data-day]');
   if (!day) return;
   const k = day.dataset.day;
@@ -764,7 +777,7 @@ function openDay(k) {
 function closeSheet() {
   document.getElementById('sheet').classList.remove('open');
   document.getElementById('sheetBg').classList.remove('open');
-  edKey = null; ed = null; render();
+  edKey = null; ed = null; qp = null; render();
 }
 document.getElementById('sheetBg').addEventListener('click', closeSheet);
 function renderSheet() {
@@ -841,13 +854,15 @@ function renderSheet() {
 }
 const sheetInner = document.getElementById('sheetInner');
 sheetInner.addEventListener('input', e => {
+  if (qp) return;
   const t = e.target;
   if (t.dataset.bl !== undefined && t.dataset.f) { ed.bloecke[+t.dataset.bl][t.dataset.f] = t.value || null; }
   else if (t.dataset.pa !== undefined && t.dataset.f) { ed.pausen[+t.dataset.pa][t.dataset.f] = t.value || null; }
   else if (t.hasAttribute('data-ed-notiz')) { ed.notiz = t.value; return; }
 });
-sheetInner.addEventListener('change', e => { if (e.target.type === 'time') renderSheet(); });
+sheetInner.addEventListener('change', e => { if (qp) return; if (e.target.type === 'time') renderSheet(); });
 sheetInner.addEventListener('click', e => {
+  if (qp) return;
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.ort && t.dataset.bl !== undefined) { ed.bloecke[+t.dataset.bl].ort = t.dataset.ort; renderSheet(); return; }
   if (t.dataset.delBl !== undefined) { ed.bloecke.splice(+t.dataset.delBl, 1); renderSheet(); return; }
@@ -877,6 +892,185 @@ sheetInner.addEventListener('click', e => {
     }
     setDay(k, ed); toast('Gespeichert'); closeSheet();
   }
+});
+
+
+/* ---------------- Schnellplaner (Wochenmuster für mehrere Monate) ---------------- */
+const QP_OPT = [
+  { id: '', label: '–', cls: 'keep', title: 'nicht ändern' },
+  { id: 'B', label: 'Büro', cls: 'b' },
+  { id: 'HO', label: 'HO', cls: 'ho' },
+  { id: 'MIX', label: '½/½', cls: 'mix', title: 'halb Büro, halb Homeoffice' },
+  { id: 'clear', label: '✕', cls: 'del', title: 'Planung entfernen' },
+];
+let qp = null;          // Zustand des Schnellplaners, solange er offen ist
+let qpUndo = null;      // vorheriger Stand der zuletzt geplanten Tage
+function qpDefaults() {
+  const def = { a: ['', 'B', 'B', 'HO', 'HO', 'B', '', ''], b: ['', 'B', 'B', 'HO', 'HO', 'B', '', ''], zwei: false, dauer: '3', ueberschreiben: true };
+  const st = S.settings.schnellplan || {};
+  return Object.assign(def, JSON.parse(JSON.stringify(st)));
+}
+function qpWorkdays() { const r = []; for (const wd of [1, 2, 3, 4, 5, 6, 0]) if (S.settings.normal[wd]) r.push(wd); return r; }
+function qpEnde(von, dauer, bisEigen) {
+  if (dauer === 'jahr') return von.slice(0, 4) + '-12-31';
+  if (dauer === 'datum') return bisEigen || von;
+  const d = parseKey(von), n = +dauer || 1;
+  return keyOf(new Date(d.getFullYear(), d.getMonth() + n, d.getDate() - 1));
+}
+function mondayOf(k) { const d = parseKey(k); return addDays(d, -((d.getDay() + 6) % 7)); }
+// Berechnet, was der Schnellplaner ändern würde (ohne zu speichern)
+function qpBerechne(q) {
+  const t = todayKey(), von = q.von < t ? t : q.von, bis = qpEnde(q.von, q.dauer, q.bis);
+  const res = { von, bis, changes: {}, n: { B: 0, HO: 0, MIX: 0, clear: 0 }, skip: { ft: 0, abw: 0, erfasst: 0, geplant: 0 } };
+  if (bis < von) return res;
+  const mon0 = mondayOf(von).getTime();
+  for (let d = parseKey(von); keyOf(d) <= bis; d = addDays(d, 1)) {
+    const k = keyOf(d), wd = d.getDay();
+    const woche = Math.round((mondayOf(k).getTime() - mon0) / 864e5 / 7);
+    const v = (q.zwei && woche % 2 ? q.b : q.a)[wd];
+    if (!v || !S.settings.normal[wd]) continue;
+    if (!sollOf(k)) { res.skip.ft++; continue; }
+    const day = getDay(k);
+    if ((day.bloecke || []).length || isPast(k)) { res.skip.erfasst++; continue; }
+    if (day.abw && day.abw !== 'hU') { res.skip.abw++; continue; }
+    if (v === 'clear') { if (day.plan) { res.changes[k] = ''; res.n.clear++; } continue; }
+    if (day.plan === v) continue;
+    if (day.plan && !q.ueberschreiben) { res.skip.geplant++; continue; }
+    res.changes[k] = v; res.n[v]++;
+  }
+  return res;
+}
+// HO-Prognose der betroffenen Jahre mit den geplanten Änderungen
+function qpPrognose(res) {
+  const jahre = new Set([res.von.slice(0, 4), res.bis.slice(0, 4)]), out = [];
+  const backup = S.days; S.days = Object.assign({}, backup);
+  for (const [k, v] of Object.entries(res.changes)) S.days[k] = Object.assign({}, getDay(k), { plan: v });
+  try { for (const y of jahre) { const vorher = (() => { const x = S.days; S.days = backup; const r = hoJahr(+y); S.days = x; return r; })(); out.push({ y, vorher: vorher.prognose, nachher: hoJahr(+y).prognose }); } }
+  finally { S.days = backup; }
+  return out;
+}
+function openQuickPlan() {
+  const t = todayKey(), morgen = keyOf(addDays(new Date(), 1));
+  const d = qpDefaults();
+  // Start: heute, oder morgen, falls heute schon gestempelt wurde
+  const start = isPast(t) ? morgen : t;
+  qp = Object.assign(d, { von: start, bis: qpEnde(start, '3') });
+  edKey = null; ed = null;
+  renderQuickPlan();
+  document.getElementById('sheet').classList.add('open');
+  document.getElementById('sheetBg').classList.add('open');
+}
+function renderQuickPlan() {
+  const res = qpBerechne(qp), wds = qpWorkdays();
+  const summe = res.n.B + res.n.HO + res.n.MIX + res.n.clear;
+  const muster = (key) => wds.map(wd => `
+      <div class="qp-row"><b>${WD_SHORT[wd]}</b>
+        <span class="seg">${QP_OPT.map(o => `<button class="${qp[key][wd] === o.id ? 'on ' + o.cls : ''}" data-qp-set="${key}" data-wd="${wd}" data-v="${o.id}" ${o.title ? `title="${o.title}" aria-label="${WD_LONG[wd]}: ${o.title}"` : ''}>${o.label}</button>`).join('')}</span>
+      </div>`).join('');
+  const anteil = (key) => {
+    let ho = 0, n = 0;
+    for (const wd of wds) { const v = qp[key][wd]; const sp = normalSpan(wd); if (v === 'HO') { ho += sp; n += sp; } else if (v === 'MIX') { ho += sp / 2; n += sp; } else if (v === 'B') n += sp; }
+    return n ? ho / n : null;
+  };
+  const aA = anteil('a'), aB = qp.zwei ? anteil('b') : null;
+  const prog = summe ? qpPrognose(res) : [];
+  const skipTxt = [res.skip.ft && `${res.skip.ft} Feiertage`, res.skip.abw && `${res.skip.abw} Tage mit Urlaub/Abwesenheit`, res.skip.erfasst && `${res.skip.erfasst} schon erfasste Tage`, res.skip.geplant && `${res.skip.geplant} schon geplante Tage`].filter(Boolean);
+  document.getElementById('sheetInner').innerHTML = `
+    <div class="row between" style="margin-bottom:8px">
+      <h1 style="margin:0">⚡ Schnellplaner</h1>
+      <button class="iconbtn" data-qp="close" aria-label="Schließen">✕</button>
+    </div>
+    <div class="small muted" style="margin-bottom:12px">Lege fest, wie eine normale Woche aussieht. Der Planer trägt das Muster für den gewählten Zeitraum in den Kalender ein. Feiertage, Urlaub und schon erfasste Tage bleiben unverändert.</div>
+
+    <div class="card">
+      <h2>Zeitraum</h2>
+      <div class="qp-grid">
+        <label class="field">Ab<input type="date" data-qp-f="von" value="${qp.von}" min="${todayKey()}"></label>
+        <label class="field">Dauer<select data-qp-f="dauer">
+          ${[1, 2, 3, 4, 5, 6, 9, 12].map(n => `<option value="${n}" ${qp.dauer === String(n) ? 'selected' : ''}>${n} ${n === 1 ? 'Monat' : 'Monate'}</option>`).join('')}
+          <option value="jahr" ${qp.dauer === 'jahr' ? 'selected' : ''}>bis Jahresende</option>
+          <option value="datum" ${qp.dauer === 'datum' ? 'selected' : ''}>bis Datum …</option>
+        </select></label>
+      </div>
+      ${qp.dauer === 'datum' ? `<label class="field" style="margin-top:8px">Bis<input type="date" data-qp-f="bis" value="${qp.bis}" min="${qp.von}"></label>` : ''}
+      <div class="small muted" style="margin-top:8px">${res.bis >= res.von ? `${fmtDate(res.von)} bis ${fmtDate(res.bis)}` : 'Das Ende liegt vor dem Beginn.'}</div>
+    </div>
+
+    <div class="card">
+      <h2>Wochenmuster</h2>
+      <label class="qp-check"><input type="checkbox" data-qp-f="zwei" ${qp.zwei ? 'checked' : ''}> Zwei Wochen im Wechsel (Woche A / Woche B)</label>
+      ${qp.zwei ? `<div class="small muted" style="margin:6px 0">Woche A beginnt mit der Woche vom ${fmtDate(keyOf(mondayOf(res.von)), { day: '2-digit', month: '2-digit' })}.</div><h2 style="margin-top:6px">Woche A</h2>` : ''}
+      ${muster('a')}
+      ${qp.zwei ? `<h2 style="margin-top:10px">Woche B</h2>${muster('b')}` : ''}
+      <div class="small muted" style="margin-top:4px">– = nicht ändern · ½/½ = halb Büro, halb HO · ✕ = Planung entfernen</div>
+      ${aA !== null ? `<div class="small" style="margin-top:8px">HO-Anteil des Musters: <b>${fmtNum(aA * 100, 0)} %</b>${aB !== null ? ` (Woche A) · <b>${fmtNum(aB * 100, 0)} %</b> (Woche B)` : ''} · Ziel ${S.settings.hoZiel} %</div>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>Optionen</h2>
+      <label class="qp-check"><input type="checkbox" data-qp-f="ueberschreiben" ${qp.ueberschreiben ? 'checked' : ''}> Vorhandene Planung überschreiben</label>
+    </div>
+
+    <div class="card">
+      <h2>Vorschau</h2>
+      ${summe ? `<table>
+        ${res.n.B ? `<tr><td>Büro</td><td>${res.n.B} Tage</td></tr>` : ''}
+        ${res.n.HO ? `<tr><td>Homeoffice</td><td>${res.n.HO} Tage</td></tr>` : ''}
+        ${res.n.MIX ? `<tr><td>Halb/halb</td><td>${res.n.MIX} Tage</td></tr>` : ''}
+        ${res.n.clear ? `<tr><td>Planung entfernt</td><td>${res.n.clear} Tage</td></tr>` : ''}
+        ${prog.map(p => `<tr><td>HO-Prognose ${p.y}</td><td>${fmtNum(p.vorher * 100)} % → <b class="${p.nachher > S.settings.hoZiel / 100 + 1e-9 ? 'minus' : 'plus'}">${fmtNum(p.nachher * 100)} %</b></td></tr>`).join('')}
+      </table>` : '<div class="small muted">Mit diesen Einstellungen ändert sich nichts.</div>'}
+      ${skipTxt.length ? `<div class="small muted" style="margin-top:8px">Übersprungen: ${skipTxt.join(', ')}.</div>` : ''}
+    </div>
+
+    ${qpUndo ? `<div class="note" style="margin-bottom:12px">Zuletzt ${qpUndo.length} Tage geplant. <button class="btn small" data-qp="undo" style="margin-left:6px">Rückgängig</button></div>` : ''}
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn big" data-qp="close">Abbrechen</button>
+      <button class="btn big primary" data-qp="apply" ${summe ? '' : 'disabled'}>${summe ? `${summe} Tage eintragen` : 'Eintragen'}</button>
+    </div>`;
+}
+function qpSchreibe(k, plan) {
+  const d = cloneDay(k); d.plan = plan;
+  const empty = !d.bloecke.length && !d.pausen.length && !d.abw && !d.plan && !d.notiz, u = Date.now();
+  if (empty) { if (S.days[k] || S.deleted[k]) S.deleted[k] = u; delete S.days[k]; }
+  else { d.u = u; S.days[k] = d; delete S.deleted[k]; }
+  if (SY.url) SY.dirty[k] = true;
+}
+function qpFertig() { save(); if (SY.url) { saveSync(); clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); } }
+function qpApply() {
+  const res = qpBerechne(qp), keys = Object.keys(res.changes);
+  if (!keys.length) return;
+  qpUndo = keys.map(k => ({ k, plan: getDay(k).plan || '' }));
+  for (const k of keys) qpSchreibe(k, res.changes[k]);
+  const { von, bis, ...muster } = qp;
+  S.settings.schnellplan = muster; S.settings.u = Date.now(); if (SY.url) SY.dirty._settings = true;
+  qpFertig();
+  toast(`${keys.length} Tage geplant`);
+  const d = parseKey(res.von); calYear = d.getFullYear(); calMonth = d.getMonth();
+  renderQuickPlan();
+}
+function qpRueckgaengig() {
+  if (!qpUndo) return;
+  for (const { k, plan } of qpUndo) { const day = getDay(k); if (!(day.bloecke || []).length) qpSchreibe(k, plan); }
+  qpFertig(); toast(`${qpUndo.length} Tage zurückgesetzt`); qpUndo = null; renderQuickPlan();
+}
+sheetInner.addEventListener('click', e => {
+  if (!qp) return;
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.qpSet) { qp[t.dataset.qpSet][+t.dataset.wd] = t.dataset.v; renderQuickPlan(); return; }
+  const a = t.dataset.qp;
+  if (a === 'close') closeSheet();
+  else if (a === 'apply') qpApply();
+  else if (a === 'undo') qpRueckgaengig();
+});
+sheetInner.addEventListener('change', e => {
+  if (!qp) return;
+  const f = e.target.dataset.qpF; if (!f) return;
+  if (e.target.type === 'checkbox') qp[f] = e.target.checked;
+  else if (e.target.value) qp[f] = e.target.value;
+  if (f === 'von' && qp.bis < qp.von) qp.bis = qp.von;
+  if (f === 'dauer' && qp.dauer === 'datum') qp.bis = qpEnde(qp.von, '3');
+  renderQuickPlan();
 });
 
 /* ---------------- Übersicht ---------------- */

@@ -73,7 +73,29 @@
   input[type=time] { min-width: 96px; }
   label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   label.field input, label.field select { color: var(--ink); font-size: 16px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .grid2 > label.field { justify-content: flex-end; }
+  .grid2 .span2 { grid-column: 1 / -1; }
+  label.field input, label.field select, label.field textarea { width: 100%; min-width: 0; }
+
+  /* Einstellungen */
+  .nz { display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) 46px; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .nz.head { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .nz input[type=time] { min-width: 0; width: 100%; padding: 8px 6px; }
+  .nz input[type=time]::-webkit-calendar-picker-indicator { display: none; }
+  .nz input[type=time] { text-align: center; }
+  .nz .soll { font-size: 13px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .nz label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .setinfo { font-size: 13px; color: var(--muted); margin: 10px 0 0; padding-left: 18px; }
+  .setinfo li { margin-bottom: 4px; }
+  .checkrow { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.3; }
+  .checkrow:first-of-type { border-top: 0; }
+  .checkrow small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  input[type=checkbox] { width: 20px; height: 20px; min-height: 0; margin: 0; flex: 0 0 auto; accent-color: var(--accent); }
+  .btngrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .btngrid .btn { width: 100%; padding: 10px 8px; }
+  .chips.full { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .chips.full .chip { border-radius: 12px; min-height: 44px; font-size: 13px; }
 
   /* Heute */
   .clock { font-size: 44px; font-weight: 700; letter-spacing: -.02em; }
@@ -1210,30 +1232,31 @@ function renderEinstellungen() {
     <h1>Einstellungen</h1>
     <div class="card">
       <h2>Anzeige der Stunden</h2>
-      <div class="chips">
-        <button class="chip ${st.anzeige === 'dezimal' ? 'on' : ''}" data-anzeige="dezimal">Dezimal (8,55 h)</button>
-        <button class="chip ${st.anzeige !== 'dezimal' ? 'on' : ''}" data-anzeige="hhmm">Stunden:Minuten (8:33 h)</button>
+      <div class="chips full">
+        <button class="chip ${st.anzeige === 'dezimal' ? 'on' : ''}" data-anzeige="dezimal">Dezimal<br><b>8,55 h</b></button>
+        <button class="chip ${st.anzeige !== 'dezimal' ? 'on' : ''}" data-anzeige="hhmm">Stunden:Minuten<br><b>8:33 h</b></button>
       </div>
       <div class="small muted" style="margin-top:8px">Dezimal wie in SAP. Uhrzeiten wie 07:00 bleiben immer gleich.</div>
     </div>
     <div class="card">
       <h2>Normalzeiten</h2>
+      <div class="nz head"><span>Tag</span><span>Beginn</span><span>Ende</span><span style="text-align:right">Soll</span></div>
       ${[1, 2, 3, 4, 5, 6, 0].map(wd => {
         const n = st.normal[wd];
-        return `<div class="row between" style="margin-bottom:8px">
-          <label class="row" style="gap:6px;min-width:70px"><input type="checkbox" data-nw="${wd}" ${n ? 'checked' : ''}> ${WD_SHORT[wd]}</label>
+        return `<div class="nz">
+          <label><input type="checkbox" data-nw="${wd}" ${n ? 'checked' : ''}> ${WD_SHORT[wd]}</label>
           <input type="time" value="${n ? n[0] : ''}" data-ns="${wd}" ${n ? '' : 'disabled'}>
           <input type="time" value="${n ? n[1] : ''}" data-ne="${wd}" ${n ? '' : 'disabled'}>
-          <span class="small muted num" style="min-width:58px;text-align:right">${n ? fmtDur(normalSpan(wd) - pflichtpause(normalSpan(wd))) + ' h' : 'frei'}</span>
+          <span class="soll">${n ? fmtDur(normalSpan(wd) - pflichtpause(normalSpan(wd))) + ' h' : 'frei'}</span>
         </div>`;
       }).join('')}
-      <div class="small muted">Rechts steht die Sollzeit nach Abzug der Pflichtpause. Wochensoll: <b>${fmtDur([0, 1, 2, 3, 4, 5, 6].reduce((s, wd) => s + (normalSpan(wd) ? normalSpan(wd) - pflichtpause(normalSpan(wd)) : 0), 0))} h</b></div>
+      <div class="small muted" style="margin-top:4px">Soll = Arbeitszeit nach Abzug der Pflichtpause. Wochensoll: <b>${fmtDur([0, 1, 2, 3, 4, 5, 6].reduce((s, wd) => s + (normalSpan(wd) ? normalSpan(wd) - pflichtpause(normalSpan(wd)) : 0), 0))} h</b></div>
     </div>
     <div class="card">
       <h2>Pausenregel</h2>
       <div class="grid2">
         ${st.pausen.map((p, i) => `
-          <label class="field">ab Arbeitszeit (h:mm)<input type="time" value="${toHHMM(p.ab)}" data-pab="${i}"></label>
+          <label class="field">Ab Arbeitszeit (Std.)<input type="time" value="${toHHMM(p.ab)}" data-pab="${i}"></label>
           <label class="field">Pause (Min.)<input type="number" min="0" max="120" value="${p.min}" data-pmin="${i}"></label>`).join('')}
       </div>
       <div class="small muted" style="margin-top:8px">Aus deiner Excel-Vorlage übernommen. Gestempelte Pausen werden angerechnet, nur der fehlende Rest wird abgezogen.</div>
@@ -1258,37 +1281,43 @@ function renderEinstellungen() {
       </div>
       <div class="grid2" style="margin-top:10px">
         <label class="field">Kappung pro Monat (h)<input type="number" min="0" step="0.5" value="${st.kappung}" data-set="kappung"></label>
-        <label class="field">Höchststand, Rest wird ausgezahlt (h)<input type="number" min="0" step="1" value="${st.hoechststand}" data-set="hoechststand"></label>
-        <label class="field">Rundung (Min.)<select data-set="rundung">${[0, 1, 5, 10, 15].map(v => `<option value="${v}" ${+st.rundung === v ? 'selected' : ''}>${v ? v + ' Min.' : 'aus'}</option>`).join('')}</select></label>
+        <label class="field">Höchststand (h)<input type="number" min="0" step="1" value="${st.hoechststand}" data-set="hoechststand"></label>
+        <label class="field span2">Rundung (Min.)<select data-set="rundung">${[0, 1, 5, 10, 15].map(v => `<option value="${v}" ${+st.rundung === v ? 'selected' : ''}>${v ? v + ' Min.' : 'aus'}</option>`).join('')}</select></label>
       </div>
-      <div class="small muted" style="margin-top:8px">Der Saldo zählt ab dem Startdatum. Ältere Tage ohne Buchung werden nicht als Fehlzeit gerechnet. Kappung: Vom Plus eines Monats werden am Monatsende bis zu so viele Stunden gestrichen. Hast du weniger aufgebaut, wird nur das gestrichen, der Stand aus dem Vormonat bleibt unberührt. Höchststand: Was danach darüber liegt, wird ausgezahlt. Rundung: Kommen wird auf-, Gehen abgerundet (Wechsel HO ↔ Büro nicht).</div>
+      <ul class="setinfo">
+        <li><b>Erfassung ab:</b> Der Saldo zählt ab diesem Datum. Ältere Tage ohne Buchung zählen nicht als Fehlzeit.</li>
+        <li><b>Kappung:</b> Vom Plus eines Monats werden am Monatsende bis zu so viele Stunden gestrichen. Der Stand aus dem Vormonat bleibt unberührt.</li>
+        <li><b>Höchststand:</b> Was danach darüber liegt, wird ausgezahlt.</li>
+        <li><b>Rundung:</b> Kommen wird auf-, Gehen abgerundet (Wechsel HO ↔ Büro nicht).</li>
+      </ul>
     </div>
     <div class="card">
       <h2>Feiertage</h2>
       <div class="small muted" style="margin-bottom:8px">Alle gesetzlichen Feiertage in Bayern sind enthalten. Regional/betrieblich:</div>
-      ${[['mariae', 'Mariä Himmelfahrt (15.8., in kath. Gemeinden)'], ['augsburg', 'Augsburger Friedensfest (8.8., nur Augsburg)'], ['heiligabend', 'Heiligabend halber Tag frei'], ['silvester', 'Silvester halber Tag frei']]
-        .map(([id, l]) => `<label class="row" style="margin-bottom:8px"><input type="checkbox" data-ft="${id}" ${st.feiertage[id] ? 'checked' : ''}> ${l}</label>`).join('')}
+      ${[['mariae', 'Mariä Himmelfahrt', '15.8., in kath. Gemeinden'], ['augsburg', 'Augsburger Friedensfest', '8.8., nur Augsburg'], ['heiligabend', 'Heiligabend', 'halber Tag frei'], ['silvester', 'Silvester', 'halber Tag frei']]
+        .map(([id, l, d]) => `<label class="checkrow"><input type="checkbox" data-ft="${id}" ${st.feiertage[id] ? 'checked' : ''}><span>${l}<small>${d}</small></span></label>`).join('')}
     </div>
     ${syncCard()}
     <div class="card">
       <h2>Daten</h2>
       <div class="small muted" style="margin-bottom:10px">${SY.url ? 'Zusätzlich zu Google Sheets kannst du hier eine Backup-Datei speichern oder Daten als CSV exportieren.' : 'Ohne Google Sheets bleibt alles nur auf diesem Gerät. Mach dann ab und zu ein Backup, z.&nbsp;B. in deine Dateien oder Cloud.'}</div>
-      <div class="row wrap">
+      <div class="btngrid">
         <button class="btn" data-io="export">Backup speichern</button>
-        <button class="btn" data-io="import">Backup / Excel-Import laden</button>
+        <button class="btn" data-io="import">Backup laden</button>
         <button class="btn" data-io="csv">Jahr als CSV</button>
         <button class="btn danger" data-io="reset">Alles löschen</button>
       </div>
+      <div class="small muted" style="margin-top:6px">„Backup laden“ liest auch die Excel-Import-Datei.</div>
       ${SY.url ? '<div class="small muted" style="margin-top:8px">„Alles löschen“ leert nur dieses Gerät. Beim nächsten Abgleich kommen die Daten aus Google Sheets zurück.</div>' : ''}
       <input type="file" accept="application/json,.json" id="importFile" class="hidden">
-      <label class="field" style="margin-top:12px">Import-Code einfügen<textarea id="importCode" rows="3" style="width:100%;font-size:13px" placeholder="STZ1:…"></textarea></label>
-      <button class="btn" style="margin-top:8px" data-io="code">Code übernehmen</button>
+      <label class="field" style="margin-top:12px">Import-Code einfügen<textarea id="importCode" rows="3" style="font-size:13px" placeholder="STZ1:…"></textarea></label>
+      <button class="btn" style="margin-top:8px;width:100%" data-io="code">Code übernehmen</button>
     </div>
     <div class="card hidden" id="installCard">
       <h2>App installieren</h2>
       <button class="btn primary" id="installBtn">Zum Startbildschirm hinzufügen</button>
     </div>
-    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 12</div>`;
+    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 13</div>`;
   if (deferredPrompt) document.getElementById('installCard').classList.remove('hidden');
 }
 app.addEventListener('change', e => {
@@ -1509,12 +1538,12 @@ function syncCard() {
   return `<div class="card">
     <h2>Google Sheets</h2>
     ${SY.url ? `<div class="small" style="margin-bottom:10px">Status: <b id="syncText">${esc(st.text)}</b></div>
-      <div class="row wrap"><button class="btn primary" data-sync="now">Jetzt abgleichen</button><button class="btn danger" data-sync="off">Trennen</button></div>
+      <div class="btngrid"><button class="btn primary" data-sync="now">Jetzt abgleichen</button><button class="btn danger" data-sync="off">Trennen</button></div>
       <div class="small muted" style="margin-top:8px">Jede Änderung wird automatisch gesichert. Offline wird sie auf dem Handy gemerkt und später nachgeholt.</div>`
     : `<div class="small muted" style="margin-bottom:10px">Speichert alle Zeiten automatisch in deinem Google Sheet. Einrichtung siehe Anleitung.</div>
       <label class="field" style="margin-bottom:8px">Web-App-URL<input type="url" id="syUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
       <label class="field" style="margin-bottom:10px">Passwort (TOKEN aus dem Skript)<input type="password" id="syToken" autocomplete="off"></label>
-      <button class="btn primary" data-sync="connect">Verbinden</button>
+      <button class="btn primary" style="width:100%" data-sync="connect">Verbinden</button>
       <div class="note hidden" id="syHint" style="margin-top:10px;color:var(--minus)"></div>`}
   </div>`;
 }

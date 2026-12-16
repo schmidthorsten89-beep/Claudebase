@@ -407,6 +407,34 @@ function monthStats(y, m) {
   return st;
 }
 
+// Monat aufgeteilt: "bis gestern" (nur erfasste Tage vor heute) und Prognose (Ist + Planung bis Monatsende).
+// Offene Arbeitstage ohne Planung zählen in der Prognose mit Normalzeit (= Soll erfüllt).
+function monatsPrognose(y, m) {
+  const t = todayKey(), start = S.settings.startDatum;
+  const r = { gSoll: 0, gIst: 0, pSoll: 0, pIst: 0, restTage: 0 };
+  for (const k of daysOfMonth(y, m)) {
+    if (k < start) continue;
+    const c = calcDay(k, true);
+    r.pSoll += c.soll;
+    if (k < t) { if (isPast(k)) { r.gSoll += c.soll; r.gIst += c.ist; r.pIst += c.ist; } else r.pIst += c.soll; continue; }
+    // heute und Zukunft
+    if (c.hatZeiten && !c.offen && !c.abw) { r.pIst += c.ist; continue; }   // heute schon fertig gestempelt
+    if (c.abw && c.abw !== 'hU') r.pIst += c.gutschrift;                     // Urlaub/Krank = Soll, Gleittag = 0
+    else r.pIst += Math.max(c.soll, c.ist);                                   // Arbeitstag (geplant oder offen) mit Normalzeit
+    if (c.soll && (!c.abw || c.abw === 'hU')) r.restTage += c.abw === 'hU' ? 0.5 : 1;
+  }
+  r.gDiff = r.gIst - r.gSoll; r.pDiff = r.pIst - r.pSoll;
+  r.kappung = kappungFuer(r.pDiff);
+  // Gleitzeitstand Ende Vormonat → Prognose Monatsende (nach Kappung und Höchststand)
+  const vorEnde = keyOf(new Date(y, m, 0));
+  let stand = vorEnde < start ? (S.settings.startSaldo || 0) : saldoBis(vorEnde);
+  stand += r.pDiff - r.kappung;
+  const max = (+S.settings.hoechststand || 0) * 60;
+  r.auszahlung = max > 0 && stand > max ? stand - max : 0;
+  r.stand = stand - r.auszahlung;
+  return r;
+}
+
 // Tage für die Steuererklärung (nur erfasste Tage des Jahres)
 function steuerJahr(y) {
   const st = { ho: 0, buero: 0, gemischt: 0, krank: 0, urlaub: 0, gleittag: 0 };
@@ -703,6 +731,8 @@ function renderKalender() {
   }
   const ms = monthStats(calYear, calMonth);
   const quote = (ms.ho + ms.buero) ? ms.ho / (ms.ho + ms.buero) : 0;
+  const laufend = keyOf(new Date(calYear, calMonth, 1)) <= todayKey() && !monatAbgeschlossen(calYear, calMonth);
+  const offenMonat = !monatAbgeschlossen(calYear, calMonth);
   app.innerHTML = `
     <div class="monthbar">
       <button class="iconbtn" data-nav="-1" aria-label="Vormonat">‹</button>
@@ -718,12 +748,30 @@ function renderKalender() {
     <div class="legend"><span>gestrichelt = geplant</span><span>„fehlt“ = Arbeitstag ohne Buchung</span></div>
     <div class="card" style="margin-top:12px">
       <h2>${MONTHS[calMonth]}</h2>
+      ${offenMonat ? (() => {
+        const p = monatsPrognose(calYear, calMonth), aktuell = laufend;
+        const cls = v => v >= 0 ? 'plus' : 'minus';
+        return `<table class="prog">
+          <tr><th></th>${aktuell ? '<th>Bis gestern</th>' : ''}<th>Mit Planung<br><span class="small muted">bis Monatsende</span></th></tr>
+          <tr><td>Soll</td>${aktuell ? `<td>${fmtDur(p.gSoll)} h</td>` : ''}<td>${fmtDur(p.pSoll)} h</td></tr>
+          <tr><td>Ist${aktuell ? '' : ' (geplant)'}</td>${aktuell ? `<td>${fmtDur(p.gIst)} h</td>` : ''}<td>${fmtDur(p.pIst)} h</td></tr>
+          <tr><td><b>Saldo Monat</b></td>${aktuell ? `<td class="${cls(p.gDiff)}"><b>${fmtDur(p.gDiff, true)} h</b></td>` : ''}<td class="${cls(p.pDiff)}"><b>${fmtDur(p.pDiff, true)} h</b></td></tr>
+        </table>
+        <div class="small muted" style="margin:6px 0 10px">${aktuell ? 'Bis gestern = nur erfasste Tage ohne heute. ' : ''}Mit Planung: ${aktuell ? 'erfasste Tage plus ' : ''}${fmtNum(p.restTage)} offene Arbeitstage mit Normalzeit, Urlaub/Krank wie Soll, Gleittage mit 0.</div>
+        <table>
+          <tr><td>${p.pDiff >= 0 ? 'Noch aufbrauchbar bis ±0' : 'Bis ±0 noch nachzuarbeiten'}</td><td class="${cls(p.pDiff)}"><b>${fmtDur(Math.abs(p.pDiff))} h</b></td></tr>
+          ${p.kappung ? `<tr><td>Kappung Monatsende (Prognose)</td><td class="minus">${fmtDur(-p.kappung)} h</td></tr>` : ''}
+          ${p.auszahlung && aktuell ? `<tr><td>Auszahlung über ${S.settings.hoechststand} h (Prognose)</td><td>${fmtDur(p.auszahlung)} h</td></tr>` : ''}
+          ${aktuell ? '' : '<!--'}<tr><td>Gleitzeitstand Monatsende (Prognose)</td><td class="${cls(p.stand)}">${fmtDur(p.stand, true)} h</td></tr>${aktuell ? '' : '-->'}
+        </table>
+        ${p.kappung ? `<div class="small muted" style="margin-top:6px">Von einem Monatsplus werden bis zu ${fmtNum(+S.settings.kappung)} h gestrichen. Diese ${fmtDur(p.kappung)} h kannst du also noch abbauen, ohne dass dein Gleitzeitstand sinkt.</div>` : ''}`;
+      })() : ''}
       <table>
-        <tr><td>Soll</td><td>${fmtDur(ms.soll)} h</td></tr>
+        ${offenMonat ? '' : `<tr><td>Soll</td><td>${fmtDur(ms.soll)} h</td></tr>
         <tr><td>Ist</td><td>${fmtDur(ms.ist)} h</td></tr>
         <tr><td>Saldo Monat</td><td class="${ms.diff >= 0 ? 'plus' : 'minus'}">${fmtDur(ms.diff, true)} h</td></tr>
         ${ms.kappung ? `<tr><td>Kappung Monatsende</td><td class="minus">${fmtDur(-ms.kappung)} h</td></tr>` : ''}
-        ${(() => { saldoBis(todayKey()); const i = saldoMonate[calYear + '-' + calMonth]; return i ? `${i.auszahlung ? `<tr><td>Ausgezahlt (über ${S.settings.hoechststand} h)</td><td>${fmtDur(i.auszahlung)} h</td></tr>` : ''}<tr><td>Gleitzeitstand Monatsende</td><td>${fmtDur(i.stand, true)} h</td></tr>` : ''; })()}
+        ${(() => { saldoBis(todayKey()); const i = saldoMonate[calYear + '-' + calMonth]; return i ? `${i.auszahlung ? `<tr><td>Ausgezahlt (über ${S.settings.hoechststand} h)</td><td>${fmtDur(i.auszahlung)} h</td></tr>` : ''}<tr><td>Gleitzeitstand Monatsende</td><td>${fmtDur(i.stand, true)} h</td></tr>` : ''; })()}`}
         <tr><td>Homeoffice / Büro</td><td>${fmtDur(ms.ho)} / ${fmtDur(ms.buero)} h (${fmtNum(quote * 100)} % HO)</td></tr>
         <tr><td>Geplant: Homeoffice / Büro</td><td>${fmtNum(ms.hoPlan)} / ${fmtNum(ms.bPlan)} Tage</td></tr>
         <tr><td>Urlaubstage genommen / geplant</td><td>${fmtNum(ms.urlaub)} / ${fmtNum(ms.urlaubPlan)}</td></tr>
@@ -1240,7 +1288,7 @@ function renderEinstellungen() {
       <h2>App installieren</h2>
       <button class="btn primary" id="installBtn">Zum Startbildschirm hinzufügen</button>
     </div>
-    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 11</div>`;
+    <div class="small muted" style="text-align:center;margin:16px 0">Stempelzeiten · Version 12</div>`;
   if (deferredPrompt) document.getElementById('installCard').classList.remove('hidden');
 }
 app.addEventListener('change', e => {

@@ -14,6 +14,19 @@ Ein Android-Widget für den Startbildschirm. Es zeigt dein mobiles Datenvolumen 
 └───────────────────────────────┘
 ```
 
+Es gibt außerdem ein **kleines Widget (2×1)**. Es zeigt das übrige Volumen, das Gesamtvolumen,
+einen Balken und die Uhrzeit des letzten Stands:
+
+```
+┌──────────────────────────┐
+│ 6,80 GB / 10,0 GB  14:32 │
+│ ███████░░░░░░░░░░░░░░░   │
+└──────────────────────────┘
+```
+
+Ein `!` vor der Uhrzeit heißt: Die letzte Aktualisierung ist fehlgeschlagen, angezeigt wird der
+letzte Stand.
+
 ## Wie es funktioniert
 
 congstar läuft im Telekom-Netz. Das Telekom-Datenportal (`pass.telekom.de` / `datapass.de`)
@@ -35,8 +48,8 @@ die App aus.
 2. Öffne die Datei. Android fragt einmal, ob dein Browser bzw. Dateimanager Apps installieren
    darf. Erlaube das.
 3. Öffne die App **Datenvolumen**. Sie fragt sofort ab und zeigt den Stand an.
-4. Tippe auf **„Widget auf den Startbildschirm legen“**. Du kannst auch lange auf den
-   Startbildschirm tippen und dann *Widgets → Datenvolumen* wählen.
+4. Tippe auf **„Großes Widget (3×2) hinzufügen“** oder **„Kleines Widget (2×1) hinzufügen“**.
+   Du kannst auch lange auf den Startbildschirm tippen und dann *Widgets → Datenvolumen* wählen.
 
 Google Play Protect warnt eventuell, weil die App nicht aus dem Play Store kommt. Wähle dann
 „Trotzdem installieren“.
@@ -61,7 +74,7 @@ vermeiden willst, lege einen eigenen Schlüssel als Repo-Secrets an:
 | `Usage.kt` | Datenmodell und Auslesen der Portal-Antwort (JSON-API und HTML-Seite) |
 | `Fetcher.kt` | Fordert die Mobilfunkverbindung an und fragt das Portal ab |
 | `RefreshWorker.kt` | Aktualisiert im Hintergrund (WorkManager, alle 30 Minuten) |
-| `UsageWidget.kt` | Das Widget selbst |
+| `UsageWidget.kt` | Die beiden Widgets (groß 3×2 und klein 2×1) |
 | `MainActivity.kt` | Kleine Startseite mit Stand, Abfrage-Knopf und „Widget hinzufügen“ |
 
 Das Datenportal ist keine offizielle, dokumentierte Schnittstelle. Wenn die Telekom die Seite

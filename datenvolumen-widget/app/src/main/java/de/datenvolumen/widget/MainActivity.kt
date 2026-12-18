@@ -54,9 +54,15 @@ class MainActivity : Activity() {
         val manager = getSystemService(AppWidgetManager::class.java)
         if (manager.isRequestPinAppWidgetSupported) {
             column.addView(Button(this).apply {
-                text = "Widget auf den Startbildschirm legen"
+                text = "Großes Widget (3×2) hinzufügen"
                 setOnClickListener {
                     manager.requestPinAppWidget(ComponentName(this@MainActivity, UsageWidget::class.java), null, null)
+                }
+            })
+            column.addView(Button(this).apply {
+                text = "Kleines Widget (2×1) hinzufügen"
+                setOnClickListener {
+                    manager.requestPinAppWidget(ComponentName(this@MainActivity, UsageWidgetSmall::class.java), null, null)
                 }
             })
         }
@@ -131,6 +137,9 @@ class MainActivity : Activity() {
                 "auch wenn du im WLAN bist. Mobile Daten müssen dafür eingeschaltet sein.\n\n" +
                 "Das Widget aktualisiert sich etwa alle 30 Minuten. Tippe aufs Widget, " +
                 "um sofort zu aktualisieren.\n\n" +
+                "Es gibt zwei Größen: groß (3×2) mit allen Angaben und klein (2×1) mit Rest, Balken und Uhrzeit. " +
+                "Ein \"!\" vor der Uhrzeit im kleinen Widget heißt: letzte Aktualisierung fehlgeschlagen, " +
+                "angezeigt wird der letzte Stand.\n\n" +
                 "Widget manuell hinzufügen: lange auf den Startbildschirm tippen → Widgets → Datenvolumen."
     }
 }

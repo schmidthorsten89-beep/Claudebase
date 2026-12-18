@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Datenvolumen</string>
     <string name="widget_description">Zeigt dein mobiles Datenvolumen (congstar / Telekom-Netz) ohne Login.</string>
+    <string name="widget_small_name">Datenvolumen (klein)</string>
+    <string name="widget_small_description">Kompakt in 2×1: übriges Volumen und Balken.</string>
 </resources>

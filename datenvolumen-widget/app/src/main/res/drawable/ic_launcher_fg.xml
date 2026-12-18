@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Signalbalken auf 108x108-Raster, sichtbarer Bereich 18..90 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#4FD1A5" android:pathData="M34,62h8v12h-8z" />
+    <path android:fillColor="#4FD1A5" android:pathData="M46,52h8v22h-8z" />
+    <path android:fillColor="#4FD1A5" android:pathData="M58,42h8v32h-8z" />
+    <path android:fillColor="#4DFFFFFF" android:pathData="M70,32h8v42h-8z" />
+</vector>

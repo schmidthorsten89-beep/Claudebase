@@ -1,0 +1,72 @@
+name: Datenvolumen-Widget bauen
+
+on:
+  push:
+    paths:
+      - "datenvolumen-widget/**"
+      - ".github/workflows/datenvolumen-widget.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: datenvolumen-widget
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Ohne eigenen Schlüssel wird mit dem Debug-Schlüssel signiert. Er wird im Cache
+      # gehalten, damit sich neue Versionen über die alte installieren lassen.
+      - name: Debug-Schlüssel aus dem Cache holen
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: datenvolumen-debug-keystore
+
+      # Optional: eigener Schlüssel als Repo-Secrets (SIGNING_KEYSTORE_B64,
+      # SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD).
+      - name: Eigenen Schlüssel einrichten (falls vorhanden)
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Tests und APK bauen
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Datenvolumen.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Datenvolumen-apk
+          path: datenvolumen-widget/Datenvolumen.apk
+
+      - name: Als Download (Release) bereitstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete datenvolumen-latest --yes --cleanup-tag || true
+          gh release create datenvolumen-latest Datenvolumen.apk \
+            --target "$GITHUB_SHA" \
+            --title "Datenvolumen-Widget (Build ${{ github.run_number }})" \
+            --notes "Android-Widget für das mobile Datenvolumen (congstar / Telekom-Netz), ohne Login. Datenvolumen.apk auf dem Handy herunterladen und installieren."

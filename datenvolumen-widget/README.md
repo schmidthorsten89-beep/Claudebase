@@ -60,10 +60,11 @@ Bei jedem Push, der etwas in `datenvolumen-widget/` ändert, baut GitHub Actions
 (`.github/workflows/datenvolumen-widget.yml`) die APK neu, lässt die Tests laufen und ersetzt den
 Download unter dem Release `datenvolumen-latest`.
 
-Signiert wird mit einem Debug-Schlüssel, den GitHub im Cache hält. Wird der Workflow länger als
-7 Tage nicht ausgeführt, verfällt dieser Cache und der nächste Build hat einen neuen Schlüssel.
-Dann musst du die alte App einmal deinstallieren, bevor du die neue installierst. Wenn du das
-vermeiden willst, lege einen eigenen Schlüssel als Repo-Secrets an:
+Signiert wird mit einem Schlüssel, den der Workflow beim ersten Lauf selbst erzeugt und im
+GitHub-Cache hält (nicht im Repo). Wird der Workflow länger als 7 Tage nicht ausgeführt, verfällt
+dieser Cache und der nächste Build hat einen neuen Schlüssel. Dann musst du die alte App einmal
+deinstallieren, bevor du die neue installierst. Wenn du das vermeiden willst, lege einen eigenen
+Schlüssel als Repo-Secrets an:
 `SIGNING_KEYSTORE_B64` (Keystore als Base64), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`,
 `SIGNING_KEY_PASSWORD`.
 

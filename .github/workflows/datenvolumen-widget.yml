@@ -26,31 +26,54 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Ohne eigenen Schlüssel wird mit dem Debug-Schlüssel signiert. Er wird im Cache
-      # gehalten, damit sich neue Versionen über die alte installieren lassen.
-      - name: Debug-Schlüssel aus dem Cache holen
+      # Signaturschlüssel: wird einmal erzeugt und im GitHub-Cache gehalten (nicht im Repo),
+      # damit sich neue Versionen über die alte installieren lassen.
+      - name: Signaturschlüssel aus dem Cache holen
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: datenvolumen-debug-keystore
+          path: ~/datenvolumen-signing
+          key: datenvolumen-signing-v1
 
       # Optional: eigener Schlüssel als Repo-Secrets (SIGNING_KEYSTORE_B64,
-      # SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD).
-      - name: Eigenen Schlüssel einrichten (falls vorhanden)
+      # SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD) hat Vorrang.
+      - name: Signaturschlüssel einrichten
         env:
           KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            {
+              echo "SIGNING_STORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
+              echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
+              echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            exit 0
           fi
+          KS="$HOME/datenvolumen-signing/release.keystore"
+          if [ ! -f "$KS" ]; then
+            mkdir -p "$(dirname "$KS")"
+            PW="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias datenvolumen \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=Datenvolumen Widget"
+            echo "$PW" > "$HOME/datenvolumen-signing/password"
+          fi
+          PW="$(cat "$HOME/datenvolumen-signing/password")"
+          echo "::add-mask::$PW"
+          {
+            echo "SIGNING_STORE_FILE=$KS"
+            echo "SIGNING_STORE_PASSWORD=$PW"
+            echo "SIGNING_KEY_ALIAS=datenvolumen"
+            echo "SIGNING_KEY_PASSWORD=$PW"
+          } >> "$GITHUB_ENV"
 
       - name: Tests und APK bauen
         env:
           VERSION_CODE: ${{ github.run_number }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testReleaseUnitTest assembleRelease
